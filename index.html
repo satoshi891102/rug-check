@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rug Check — Solana Token Safety Scanner</title>
+<meta name="description" content="Instant Solana token safety analysis. Paste any token address to check if it's a rug pull.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔍</text></svg>">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#0D1117;--surface:#161B22;--border:#30363D;--text:#E6EDF3;--text-muted:#8B949E;--accent:#58A6FF;--red:#F85149;--orange:#D29922;--green:#3FB950;--yellow:#E3B341}
+body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center}
+a{color:var(--accent);text-decoration:none}
+.container{max-width:720px;width:100%;padding:0 20px}
+
+/* Header */
+.hero{text-align:center;padding:80px 0 40px}
+.hero h1{font-size:2.4rem;font-weight:700;margin-bottom:8px}
+.hero h1 span{color:var(--accent)}
+.hero p{color:var(--text-muted);font-size:1.05rem}
+
+/* Search */
+.search-wrap{position:relative;margin-bottom:40px}
+.search-wrap input{width:100%;padding:16px 54px 16px 20px;font-size:1.1rem;background:var(--surface);border:1px solid var(--border);border-radius:12px;color:var(--text);outline:none;transition:border .2s}
+.search-wrap input:focus{border-color:var(--accent)}
+.search-wrap input::placeholder{color:var(--text-muted)}
+.search-wrap button{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:var(--accent);border:none;color:#fff;width:42px;height:42px;border-radius:10px;cursor:pointer;font-size:1.2rem;display:flex;align-items:center;justify-content:center;transition:opacity .2s}
+.search-wrap button:hover{opacity:.85}
+.search-wrap button:disabled{opacity:.4;cursor:not-allowed}
+
+/* Loading */
+.loader{display:none;text-align:center;padding:60px 0}
+.loader.active{display:block}
+.spinner{width:40px;height:40px;border:3px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite;margin:0 auto 16px}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* Error */
+.error{display:none;background:#f8514922;border:1px solid var(--red);border-radius:12px;padding:16px;margin-bottom:24px;color:var(--red);text-align:center}
+.error.active{display:block}
+
+/* Results */
+#results{display:none}
+#results.active{display:block}
+
+/* Score Ring */
+.score-section{text-align:center;margin-bottom:32px}
+.score-ring{position:relative;width:160px;height:160px;margin:0 auto 12px}
+.score-ring svg{transform:rotate(-90deg)}
+.score-ring circle{fill:none;stroke-width:10}
+.score-ring .bg{stroke:var(--border)}
+.score-ring .fg{stroke-linecap:round;transition:stroke-dashoffset .8s ease,stroke .4s}
+.score-value{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:2.8rem;font-weight:700;line-height:1}
+.score-value small{font-size:.85rem;font-weight:400;color:var(--text-muted);margin-top:4px}
+.score-label{font-size:1.1rem;font-weight:600;margin-top:4px}
+
+/* Cards */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;margin-bottom:16px}
+.card h3{font-size:.85rem;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);margin-bottom:14px}
+.info-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.info-item label{display:block;font-size:.75rem;color:var(--text-muted);margin-bottom:2px}
+.info-item span{font-size:1rem;font-weight:500;word-break:break-all}
+
+/* Flags */
+.flag{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-bottom:1px solid var(--border)}
+.flag:last-child{border:none;padding-bottom:0}
+.flag-icon{font-size:1.1rem;flex-shrink:0;margin-top:1px}
+.flag-text{font-size:.95rem;line-height:1.4}
+.flag-text strong{display:block;margin-bottom:2px}
+.flag-text span{color:var(--text-muted);font-size:.85rem}
+
+/* Checks */
+.checks{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.check{display:flex;align-items:center;gap:8px;font-size:.9rem;padding:8px 12px;background:var(--bg);border-radius:8px}
+.check .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.dot.green{background:var(--green)}.dot.red{background:var(--red)}.dot.yellow{background:var(--orange)}.dot.gray{background:var(--text-muted)}
+
+/* Share */
+.share-btn{display:inline-flex;align-items:center;gap:8px;padding:12px 24px;background:var(--surface);border:1px solid var(--border);border-radius:10px;color:var(--text);cursor:pointer;font-size:.95rem;margin-top:16px;transition:border .2s}
+.share-btn:hover{border-color:var(--accent)}
+.share-btn.copied{border-color:var(--green);color:var(--green)}
+
+/* Footer */
+footer{text-align:center;padding:40px 0 24px;color:var(--text-muted);font-size:.8rem}
+
+/* Examples */
+.examples{text-align:center;margin-bottom:32px}
+.examples span{color:var(--text-muted);font-size:.85rem}
+.examples button{background:none;border:1px solid var(--border);border-radius:8px;color:var(--accent);padding:4px 12px;margin:4px;cursor:pointer;font-size:.85rem;transition:border .2s}
+.examples button:hover{border-color:var(--accent)}
+
+@media(max-width:600px){
+  .hero{padding:48px 0 28px}
+  .hero h1{font-size:1.8rem}
+  .info-grid,.checks{grid-template-columns:1fr}
+  .score-ring{width:130px;height:130px}
+  .score-value{font-size:2.2rem}
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="hero">
+    <h1>🔍 Rug <span>Check</span></h1>
+    <p>Instant Solana token safety scanner</p>
+  </div>
+
+  <div class="search-wrap">
+    <input id="addr" type="text" placeholder="Paste Solana token address..." spellcheck="false" autocomplete="off">
+    <button id="scanBtn" onclick="scan()">→</button>
+  </div>
+
+  <div class="examples">
+    <span>Try:</span>
+    <button onclick="tryToken('So11111111111111111111111111111111111111112')">SOL</button>
+    <button onclick="tryToken('JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN')">JUP</button>
+    <button onclick="tryToken('DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263')">BONK</button>
+  </div>
+
+  <div class="error" id="error"></div>
+  <div class="loader" id="loader"><div class="spinner"></div><p>Analyzing token...</p></div>
+
+  <div id="results">
+    <div class="score-section">
+      <div class="score-ring">
+        <svg viewBox="0 0 160 160" width="160" height="160">
+          <circle class="bg" cx="80" cy="80" r="68"/>
+          <circle class="fg" id="scoreArc" cx="80" cy="80" r="68" stroke-dasharray="427.3" stroke-dashoffset="427.3"/>
+        </svg>
+        <div class="score-value"><span id="scoreNum">0</span><small>/ 100</small></div>
+      </div>
+      <div class="score-label" id="scoreLabel"></div>
+    </div>
+
+    <div class="card" id="tokenCard">
+      <h3>Token Info</h3>
+      <div class="info-grid" id="tokenInfo"></div>
+    </div>
+
+    <div class="card">
+      <h3>Safety Checks</h3>
+      <div class="checks" id="checks"></div>
+    </div>
+
+    <div class="card" id="flagsCard" style="display:none">
+      <h3>⚠️ Red Flags</h3>
+      <div id="flags"></div>
+    </div>
+
+    <div style="text-align:center">
+      <button class="share-btn" onclick="copyResult()">📋 Copy Summary</button>
+    </div>
+  </div>
+
+  <footer>Rug Check — Not financial advice. Always DYOR.<br>Data from DexScreener, Jupiter & Solana RPC.</footer>
+</div>
+
+<script>
+const RPC='https://api.mainnet-beta.solana.com';
+const $=id=>document.getElementById(id);
+let lastResult=null;
+
+function tryToken(addr){$('addr').value=addr;scan()}
+
+$('addr').addEventListener('keydown',e=>{if(e.key==='Enter')scan()});
+
+async function scan(){
+  const addr=$('addr').value.trim();
+  if(!addr||addr.length<32)return showErr('Please enter a valid Solana token address');
+  hideErr();$('results').classList.remove('active');
+  $('loader').classList.add('active');$('scanBtn').disabled=true;
+
+  try{
+    const [dex,jup,acct,supply]=await Promise.allSettled([
+      fetch(`https://api.dexscreener.com/latest/dex/tokens/${addr}`).then(r=>r.json()),
+      fetch(`https://tokens.jup.ag/token/${addr}`).then(r=>r.json()),
+      rpc('getAccountInfo',[addr,{encoding:'jsonParsed'}]),
+      rpc('getTokenSupply',[addr])
+    ]);
+
+    const dexData=dex.status==='fulfilled'?dex.value:null;
+    const jupData=jup.status==='fulfilled'?jup.value:null;
+    const acctData=acct.status==='fulfilled'?acct.value:null;
+    const supplyData=supply.status==='fulfilled'?supply.value:null;
+
+    if(!dexData?.pairs?.length&&!jupData?.symbol&&!acctData?.result?.value)
+      throw new Error('Token not found. Check the address and try again.');
+
+    const result=analyze(addr,dexData,jupData,acctData,supplyData);
+    lastResult=result;
+    render(result);
+  }catch(e){
+    showErr(e.message||'Failed to analyze token');
+  }finally{
+    $('loader').classList.remove('active');$('scanBtn').disabled=false;
+  }
+}
+
+async function rpc(method,params){
+  const r=await fetch(RPC,{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});
+  const j=await r.json();if(j.error)throw new Error(j.error.message);return j;
+}
+
+function analyze(addr,dex,jup,acct,supply){
+  const pair=dex?.pairs?.sort((a,b)=>(b.liquidity?.usd||0)-(a.liquidity?.usd||0))[0];
+  const info=acct?.result?.value?.data?.parsed?.info;
+
+  const name=jup?.name||pair?.baseToken?.name||'Unknown';
+  const symbol=jup?.symbol||pair?.baseToken?.symbol||'???';
+  const price=pair?parseFloat(pair.priceUsd)||0:0;
+  const mcap=pair?.marketCap||pair?.fdv||0;
+  const vol24=pair?.volume?.h24||0;
+  const liq=pair?.liquidity?.usd||0;
+  const pairCreated=pair?.pairCreatedAt||0;
+  const jupVerified=!!(jup?.tags&&!jup.tags.includes('unknown'))||jup?.verified===true;
+
+  const mintAuth=info?.mintAuthority||null;
+  const freezeAuth=info?.freezeAuthority||null;
+  const supplyAmt=supply?.result?.value?.uiAmount||0;
+
+  // Scoring
+  let score=50;const flags=[];const checks=[];
+
+  // Liquidity
+  if(liq>=500000){score+=15;checks.push({t:'High liquidity',s:'green'})}
+  else if(liq>=50000){score+=8;checks.push({t:'Moderate liquidity',s:'yellow'})}
+  else if(liq>=5000){score-=5;checks.push({t:'Low liquidity',s:'yellow'});flags.push({i:'💧',h:'Low liquidity',d:`$${fmt(liq)} — thin market, high slippage risk`})}
+  else{score-=20;checks.push({t:'Very low liquidity',s:'red'});flags.push({i:'🚨',h:'Dangerously low liquidity',d:`$${fmt(liq)} — extremely easy to manipulate`})}
+
+  // Mint authority
+  if(!mintAuth){score+=10;checks.push({t:'Mint authority disabled',s:'green'})}
+  else{score-=15;checks.push({t:'Mint authority ACTIVE',s:'red'});flags.push({i:'🖨️',h:'Mint authority is active',d:'Owner can mint unlimited tokens, diluting your holdings to zero'})}
+
+  // Freeze authority
+  if(!freezeAuth){score+=10;checks.push({t:'Freeze authority disabled',s:'green'})}
+  else{score-=10;checks.push({t:'Freeze authority ACTIVE',s:'red'});flags.push({i:'🧊',h:'Freeze authority is active',d:'Owner can freeze your tokens — you may not be able to sell'})}
+
+  // Jupiter verified
+  if(jupVerified){score+=10;checks.push({t:'Jupiter verified',s:'green'})}
+  else{score-=5;checks.push({t:'Not Jupiter verified',s:'yellow'});flags.push({i:'❓',h:'Not verified on Jupiter',d:'Token hasn\'t been verified by Jupiter aggregator'})}
+
+  // Token age
+  if(pairCreated){
+    const days=(Date.now()-pairCreated)/86400000;
+    if(days>=90){score+=8;checks.push({t:`Token age: ${Math.floor(days)}d`,s:'green'})}
+    else if(days>=7){score+=3;checks.push({t:`Token age: ${Math.floor(days)}d`,s:'yellow'})}
+    else{score-=10;checks.push({t:`Token age: ${days<1?Math.floor(days*24)+'h':Math.floor(days)+'d'}`,s:'red'});flags.push({i:'🆕',h:'Very new token',d:`Created ${Math.floor(days<1?days*24:days)}${days<1?'h':'d'} ago — new tokens are highest risk`})}
+  }else{checks.push({t:'Age unknown',s:'gray'})}
+
+  // Volume/Liquidity ratio (wash trading indicator)
+  if(liq>0&&vol24>0){
+    const ratio=vol24/liq;
+    if(ratio>10){score-=10;checks.push({t:'Suspicious volume',s:'red'});flags.push({i:'📊',h:'Volume/liquidity ratio abnormal',d:`${ratio.toFixed(1)}x — possible wash trading`})}
+    else if(ratio>5){score-=3;checks.push({t:'High volume ratio',s:'yellow'})}
+    else{checks.push({t:'Normal volume ratio',s:'green'})}
+  }
+
+  // LP info from DexScreener
+  if(pair?.liquidity?.base!==undefined&&pair?.liquidity?.quote!==undefined){
+    checks.push({t:'LP data available',s:'green'});
+  }
+
+  score=Math.max(0,Math.min(100,Math.round(score)));
+
+  let label,color;
+  if(score>=70){label='Relatively Safe';color='var(--green)'}
+  else if(score>=40){label='Moderate Risk';color='var(--orange)'}
+  else{label='High Risk';color='var(--red)'}
+
+  return{addr,name,symbol,price,mcap,vol24,liq,score,label,color,flags,checks,mintAuth,freezeAuth,jupVerified,pairCreated};
+}
+
+function render(r){
+  // Score ring
+  const circ=427.3;const offset=circ-(r.score/100)*circ;
+  const arc=$('scoreArc');arc.style.strokeDashoffset=circ;
+  arc.setAttribute('stroke',r.color);
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{arc.style.strokeDashoffset=offset}));
+  $('scoreNum').textContent=r.score;
+  $('scoreLabel').textContent=r.label;$('scoreLabel').style.color=r.color;
+
+  // Token info
+  $('tokenInfo').innerHTML=infoItem('Name',r.name)+infoItem('Symbol',r.symbol)+
+    infoItem('Price',r.price?'$'+fmtPrice(r.price):'N/A')+infoItem('Market Cap',r.mcap?'$'+fmt(r.mcap):'N/A')+
+    infoItem('24h Volume',r.vol24?'$'+fmt(r.vol24):'N/A')+infoItem('Liquidity',r.liq?'$'+fmt(r.liq):'N/A');
+
+  // Checks
+  $('checks').innerHTML=r.checks.map(c=>`<div class="check"><div class="dot ${c.s}"></div>${c.t}</div>`).join('');
+
+  // Flags
+  if(r.flags.length){
+    $('flagsCard').style.display='block';
+    $('flags').innerHTML=r.flags.map(f=>`<div class="flag"><div class="flag-icon">${f.i}</div><div class="flag-text"><strong>${f.h}</strong><span>${f.d}</span></div></div>`).join('');
+  }else{$('flagsCard').style.display='none'}
+
+  $('results').classList.add('active');
+  $('results').scrollIntoView({behavior:'smooth',block:'start'});
+}
+
+function infoItem(l,v){return`<div class="info-item"><label>${l}</label><span>${v}</span></div>`}
+function fmt(n){if(n>=1e9)return(n/1e9).toFixed(2)+'B';if(n>=1e6)return(n/1e6).toFixed(2)+'M';if(n>=1e3)return(n/1e3).toFixed(1)+'K';return n.toFixed(2)}
+function fmtPrice(p){if(p<0.00001)return p.toExponential(2);if(p<1)return p.toPrecision(4);return p.toLocaleString('en',{maximumFractionDigits:2})}
+function showErr(m){const e=$('error');e.textContent=m;e.classList.add('active')}
+function hideErr(){$('error').classList.remove('active')}
+
+function copyResult(){
+  if(!lastResult)return;const r=lastResult;
+  const txt=`🔍 Rug Check — ${r.name} (${r.symbol})\nSafety Score: ${r.score}/100 — ${r.label}\nPrice: $${r.price?fmtPrice(r.price):'N/A'} | MCap: $${r.mcap?fmt(r.mcap):'N/A'} | Liq: $${r.liq?fmt(r.liq):'N/A'}\nMint Auth: ${r.mintAuth?'⚠️ ACTIVE':'✅ Disabled'} | Freeze Auth: ${r.freezeAuth?'⚠️ ACTIVE':'✅ Disabled'}\nJupiter Verified: ${r.jupVerified?'✅':'❌'}${r.flags.length?'\n\nRed Flags:\n'+r.flags.map(f=>`${f.i} ${f.h}`).join('\n'):''}\n\nhttps://satoshi891102.github.io/rug-check/?token=${r.addr}`;
+  navigator.clipboard.writeText(txt).then(()=>{
+    const btn=document.querySelector('.share-btn');btn.classList.add('copied');btn.textContent='✅ Copied!';
+    setTimeout(()=>{btn.classList.remove('copied');btn.textContent='📋 Copy Summary'},2000);
+  });
+}
+
+// Auto-scan from URL param
+const urlToken=new URLSearchParams(location.search).get('token');
+if(urlToken){$('addr').value=urlToken;scan()}
+</script>
+</body>
+</html>
